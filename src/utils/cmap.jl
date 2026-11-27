@@ -15,14 +15,24 @@ end
 
 # ------ Coherence (inferno)
 function brew_coh()
-    p = palette(:inferno, 255)
-    cmap = Matrix{Float32}(undef, 255, 3)
-    for i in 1:255
-        c = p[i]
-        cmap[i, 1] = c.r
-        cmap[i, 2] = c.g
-        cmap[i, 3] = c.b
-    end
+    # Inferno anchor colors (RGB, normalized to [0, 1])
+    anchors = Float32[
+        0.0015 0.0005 0.0139
+        0.0874 0.0446 0.2248
+        0.2582 0.0386 0.4065
+        0.4163 0.0902 0.4329
+        0.5783 0.1480 0.4044
+        0.7357 0.2159 0.3302
+        0.8650 0.3168 0.2261
+        0.9610 0.4887 0.0843
+        0.9876 0.7356 0.1938
+        0.9884 0.9984 0.6449
+    ]
+    cmap = hcat(
+        interp(anchors[:, 1], 255),
+        interp(anchors[:, 2], 255),
+        interp(anchors[:, 3], 255)
+    )
     return cmap
 end
 

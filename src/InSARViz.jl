@@ -25,6 +25,7 @@ export plot_wrp_igrams
 export plot_unw_igrams
 export plot_defs
 export plot_cohs
+export panels
 
 # ----- Functions
 """
@@ -64,6 +65,7 @@ end
     len::Int;
     plot_amp::Bool=false,
     mask::Bool=false,
+    background::Symbol=:w,
     min_quantile::Real=0.01,
     max_quantile::Real=0.99
 )
@@ -79,6 +81,7 @@ as `.png` images.
 # Optional Arguments
 - `plot_amp`: `Bool` set to `true` to plot the amplitude (default is `false`)
 - `mask`: `Bool` mask pixels with value of zero if `true` (default is `false`)
+- `background`: `Symbol` color of background `:w` for white, `:b` for black
 - `min_quantile`: `Real` min amplitude quantile to clip to (default is `0.01`)
 - `max_quantile`: `Real` max amplitude quantile to clip to (default is `0.99`)
 
@@ -96,15 +99,19 @@ function plot_wrp_igrams(
     len::Int;
     plot_amp::Bool=false,
     mask::Bool=false,
+    background::Symbol=:w,
     min_quantile::Real=0.01,
     max_quantile::Real=0.99
 )
     # Buffers
     raw = Matrix{ComplexF32}(undef, wid, len)
     int = Matrix{ComplexF32}(undef, len, wid)
-    amp = Matrix{Float32}(undef, len, wid)
     phi = Matrix{Float32}(undef, len, wid)
-    amp_vec = Vector{Float32}(undef, len * wid)
+    img = Matrix{RGB{N0f8}}(undef, len, wid)
+    if plot_amp
+        amp = Matrix{Float32}(undef, len, wid)
+        amp_vec = Vector{Float32}(undef, len * wid)
+    end
 
     # Colormap
     cmap_phi = brew_igram()
@@ -116,22 +123,22 @@ function plot_wrp_igrams(
         println("Processing: $path")
         read_wrp_igram!(raw, int, path)
         for (k, val) in enumerate(int)
-            amp_k = abs(val)
-            amp[k] = amp_k
-            amp_vec[k] = amp_k
             phi[k] = angle(val)
+            if plot_amp
+                amp_k = abs(val)
+                amp[k] = amp_k
+                amp_vec[k] = amp_k
+            end
         end
-
-        # Amplitude bounds
-        min_amp, max_amp = quantile!(amp_vec, (min_quantile, max_quantile))
 
         # Plot to disk
         base_path, _ = splitext(path)
         path_phi = base_path * "_phi.png"
-        save_img(phi, cmap_phi, -pi, pi, path_phi, mask=mask)
+        save_img!(img, phi, cmap_phi, -pi, pi, path_phi, mask=mask, bgd=background)
         if plot_amp
+            min_amp, max_amp = quantile!(amp_vec, (min_quantile, max_quantile))
             path_amp = base_path * "_amp.png"
-            save_img(amp, cmap_amp, min_amp, max_amp, path_amp, mask=mask)
+            save_img!(img, amp, cmap_amp, min_amp, max_amp, path_amp, mask=mask, bgd=background)
         end
     end
 end
@@ -186,6 +193,7 @@ function plot_unw_igrams(
     amp = Matrix{Float32}(undef, len, wid)
     psi = Matrix{Float32}(undef, len, wid)
     amp_vec = Vector{Float32}(undef, len * wid)
+    img = Matrix{RGB{N0f8}}(undef, len, wid)
 
     # Colormaps
     cmap_psi = brew_igram()
@@ -196,12 +204,6 @@ function plot_unw_igrams(
         # File I/O
         println("Processing: $path")
         read_unw_igram!(raw, amp, psi, path)
-        for (k, amp_k) in enumerate(amp)
-            amp_vec[k] = amp_k
-        end
-
-        # Amplitude bounds
-        min_amp, max_amp = quantile!(amp_vec, (min_quantile, max_quantile))
 
         # Wrap the phase to defined value
         wrap!(psi, Float32(-wrap_val / 2.0), Float32(wrap_val / 2.0))
@@ -209,10 +211,14 @@ function plot_unw_igrams(
         # Plot to disk
         base_path, _ = splitext(path)
         path_psi = base_path * "_psi.png"
-        save_img(psi, cmap_psi, -wrap_val / 2.0, wrap_val / 2.0, path_psi, mask=mask)
+        save_img!(img, psi, cmap_psi, -wrap_val / 2.0, wrap_val / 2.0, path_psi, mask=mask)
         if plot_amp
+            for (k, amp_k) in enumerate(amp)
+                amp_vec[k] = amp_k
+            end
+            min_amp, max_amp = quantile!(amp_vec, (min_quantile, max_quantile))
             path_amp = base_path * "_amp.png"
-            save_img(amp, cmap_amp, min_amp, max_amp, path_amp, mask=mask)
+            save_img!(img, amp, cmap_amp, min_amp, max_amp, path_amp, mask=mask)
         end
     end
 end
@@ -270,6 +276,7 @@ function plot_defs(
     amp = Matrix{Float32}(undef, len, wid)
     def = Matrix{Float32}(undef, len, wid)
     amp_vec = Vector{Float32}(undef, len * wid)
+    img = Matrix{RGB{N0f8}}(undef, len, wid)
 
     # Colormaps
     cmap_def = brew_byr()
@@ -368,6 +375,77 @@ function plot_cohs(
         if plot_amp
             path_amp = base_path * "_amp.png"
             save_img(amp, cmap_amp, min_amp, max_amp, path_amp, mask=mask)
+        end
+    end
+end
+
+function panels(
+    file_paths::Tuple{Vararg{Vector{String}}},
+    wid::Int,
+    len::Int,
+    dirout::String;
+    ext::String=".int",
+    mask::Bool=true,
+    mode::Symbol=:wrp,
+    pad::Int=5,
+    nrow::Int=1
+)
+    # Colormap
+    cmap = brew_igram()
+
+    # Dimensions
+    npanels = length(file_paths)
+    ncol = ceil(Int, npanels / nrow)
+    len_img = nrow * len + (nrow - 1) * pad
+    wid_img = ncol * wid + (ncol - 1) * pad
+
+    if mode === :wrp
+        raw = Matrix{ComplexF32}(undef, wid, len)
+        int = Matrix{ComplexF32}(undef, len, wid)
+        phis = zeros(Float32, len_img, wid_img)
+        img = Matrix{RGB{N0f8}}(undef, len_img, wid_img)
+
+        for files in zip(file_paths...)
+            for (k, file) in enumerate(files)
+                read_wrp_igram!(raw, int, file)
+                row_idx = div(k - 1, ncol) + 1
+                col_idx = mod1(k, ncol)
+                row1 = (row_idx - 1) * (len + pad) + 1
+                row2 = row1 + len - 1
+                col1 = (col_idx - 1) * (wid + pad) + 1
+                col2 = col1 + wid - 1
+                for (j, col) in enumerate(col1:col2)
+                    for (i, row) in enumerate(row1:row2)
+                        phis[row, col] = angle(int[i, j])
+                    end
+                end
+            end
+            name_out = replace(basename(files[1]), ext => ".png")
+            path_out = joinpath(dirout, name_out)
+            save_img!(img, phis, cmap, -pi, pi, path_out, mask=mask)
+            println("Plotted to $path_out")
+        end
+    elseif mode === :unw
+        raw = Matrix{Float32}(undef, 2 * wid, len)
+        amp = Matrix{Float32}(undef, len, wid)
+        psis = zeros(Float32, len_img, wid_img)
+        img = Matrix{RGB{N0f8}}(undef, len_img, wid_img)
+
+        for files in zip(file_paths...)
+            for (k, file) in enumerate(files)
+                row_idx = div(k - 1, ncol) + 1
+                col_idx = mod1(k, ncol)
+                row1 = (row_idx - 1) * (len + pad) + 1
+                row2 = row1 + len - 1
+                col1 = (col_idx - 1) * (wid + pad) + 1
+                col2 = col1 + wid - 1
+                dest = view(psis, row1:row2, col1:col2)
+                read_unw_igram!(raw, amp, dest, file)
+            end
+            name_out = replace(basename(files[1]), ext => ".png")
+            path_out = joinpath(dirout, name_out)
+            save_img!(img, psis, cmap, -5, 5, path_out, mask=mask)
+            println("Plotted to $path_out")
         end
     end
 end
