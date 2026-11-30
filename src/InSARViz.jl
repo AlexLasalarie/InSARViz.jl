@@ -184,6 +184,7 @@ function plot_unw_igrams(
     len::Int;
     plot_amp::Bool=false,
     mask::Bool=false,
+    background::Symbol=:w,
     wrap_val::Real=10,
     min_quantile::Real=0.01,
     max_quantile::Real=0.99
@@ -211,14 +212,14 @@ function plot_unw_igrams(
         # Plot to disk
         base_path, _ = splitext(path)
         path_psi = base_path * "_psi.png"
-        save_img!(img, psi, cmap_psi, -wrap_val / 2.0, wrap_val / 2.0, path_psi, mask=mask)
+        save_img!(img, psi, cmap_psi, -wrap_val / 2.0, wrap_val / 2.0, path_psi, mask=mask, bgd=background)
         if plot_amp
             for (k, amp_k) in enumerate(amp)
                 amp_vec[k] = amp_k
             end
             min_amp, max_amp = quantile!(amp_vec, (min_quantile, max_quantile))
             path_amp = base_path * "_amp.png"
-            save_img!(img, amp, cmap_amp, min_amp, max_amp, path_amp, mask=mask)
+            save_img!(img, amp, cmap_amp, min_amp, max_amp, path_amp, mask=mask, bgd=background)
         end
     end
 end
@@ -268,6 +269,7 @@ function plot_defs(
     max_def::Real;
     plot_amp::Bool=false,
     mask::Bool=false,
+    background::Symbol=:w,
     min_quantile::Real=0.01,
     max_quantile::Real=0.99
 )
@@ -288,19 +290,17 @@ function plot_defs(
         println("Processing: $path")
         read_unw_igram!(raw, amp, def, path)
 
-        # Amplitude bounds
-        for (k, amp_k) in enumerate(amp)
-            amp_vec[k] = amp_k
-        end
-        min_amp, max_amp = quantile!(amp_vec, (min_quantile, max_quantile))
-
         # Plot to disk
         base_path, _ = splitext(path)
         path_def = base_path * "_def.png"
-        save_img(def, cmap_def, min_def, max_def, path_def, mask=mask)
+        save_img!(img, def, cmap_def, min_def, max_def, path_def, mask=mask, bgd=background)
         if plot_amp
+            for (k, amp_k) in enumerate(amp)
+                amp_vec[k] = amp_k
+            end
+            min_amp, max_amp = quantile!(amp_vec, (min_quantile, max_quantile))
             path_amp = base_path * "_amp.png"
-            save_img(amp, cmap_amp, min_amp, max_amp, path_amp, mask=mask)
+            save_img!(img, amp, cmap_amp, min_amp, max_amp, path_amp, mask=mask, bgd=background)
         end
     end
 end
@@ -343,14 +343,16 @@ function plot_cohs(
     len::Int;
     plot_amp::Bool=false,
     mask::Bool=false,
+    background::Symbol=:w,
     min_quantile::Real=0.01,
     max_quantile::Real=0.99
 )
     # Buffers
     raw = Matrix{Float32}(undef, 2 * wid, len)
+    coh = Matrix{Float32}(undef, len, wid)
+    img = Matrix{RGB{N0f8}}(undef, len, wid)
     amp = Matrix{Float32}(undef, len, wid)
     amp_vec = Vector{Float32}(undef, len * wid)
-    coh = Matrix{Float32}(undef, len, wid)
 
     # Colormaps
     cmap_coh = brew_coh()
@@ -362,19 +364,19 @@ function plot_cohs(
         println("Processing: $path")
         read_unw_igram!(raw, amp, coh, path)
 
-        # Amplitude bounds
-        for (k, amp_k) in enumerate(amp)
-            amp_vec[k] = amp_k
-        end
-        min_amp, max_amp = quantile!(amp_vec, (min_quantile, max_quantile))
-
         # Plot to disk
         base_path, _ = splitext(path)
         path_coh = base_path * "_coh.png"
-        save_img(coh, cmap_coh, 0.0, 1.0, path_coh, mask=mask)
+        save_img!(img, coh, cmap_coh, 0.0, 1.0, path_coh, mask=mask, bgd=background)
+
+        # Plot amplitude
         if plot_amp
+            for (k, amp_k) in enumerate(amp)
+                amp_vec[k] = amp_k
+            end
+            min_amp, max_amp = quantile!(amp_vec, (min_quantile, max_quantile))
             path_amp = base_path * "_amp.png"
-            save_img(amp, cmap_amp, min_amp, max_amp, path_amp, mask=mask)
+            save_img!(img, amp, cmap_amp, min_amp, max_amp, path_amp, mask=mask, bgd=background)
         end
     end
 end
@@ -386,6 +388,7 @@ function panels(
     dirout::String;
     ext::String=".int",
     mask::Bool=true,
+    background::Symbol=:w,
     mode::Symbol=:wrp,
     pad::Int=5,
     nrow::Int=1
@@ -422,7 +425,7 @@ function panels(
             end
             name_out = replace(basename(files[1]), ext => ".png")
             path_out = joinpath(dirout, name_out)
-            save_img!(img, phis, cmap, -pi, pi, path_out, mask=mask)
+            save_img!(img, phis, cmap, -pi, pi, path_out, mask=mask, bgd=background)
             println("Plotted to $path_out")
         end
     elseif mode === :unw
@@ -444,7 +447,7 @@ function panels(
             end
             name_out = replace(basename(files[1]), ext => ".png")
             path_out = joinpath(dirout, name_out)
-            save_img!(img, psis, cmap, -5, 5, path_out, mask=mask)
+            save_img!(img, psis, cmap, -5, 5, path_out, mask=mask, bgd=background)
             println("Plotted to $path_out")
         end
     end

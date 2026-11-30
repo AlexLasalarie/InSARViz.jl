@@ -38,7 +38,7 @@ end
 
 # ----- Deformation (blue, yellow, red)
 function brew_byr()
-    cmap = [165 0 38;
+    anchors = Float32[165 0 38;
         215 48 39;
         244 109 67;
         253 174 97;
@@ -48,17 +48,17 @@ function brew_byr()
         171 217 233;
         116 173 209;
         69 117 180;
-        49 54 149]
-    cmap_interp = hcat(
-        interp(cmap[:, 1], 255),
-        interp(cmap[:, 2], 255),
-        interp(cmap[:, 3], 255)
+        49 54 149] ./ Float32(255.0)
+    cmap = hcat(
+        interp(anchors[:, 1], 255),
+        interp(anchors[:, 2], 255),
+        interp(anchors[:, 3], 255)
     )
-    return cmap_interp ./ 255.0
+    return cmap
 end
 
 # ----- Amplitude (gray)
 function brew_gray()
-    vals = range(0.0, 1.0, length=256)
+    vals = range(0.0f0, 1.0f0, length=256)
     return hcat(vals, vals, vals)
 end
