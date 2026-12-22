@@ -47,15 +47,21 @@ function save_img!(
     bgd::Symbol=:w
 )
     ncolors = size(cmap, 1)
+    rng = Float32(max_val - min_val)
+    scale = if iszero(rng)
+        zero(Float32)
+    else
+        Float32((ncolors - 1) / rng)
+    end
     for (k, val) in enumerate(A)
-        if mask && iszero(val)
+        if (mask && iszero(val)) || !isfinite(val)
             if bgd === :w
                 img[k] = RGB(1.0, 1.0, 1.0)
             elseif bgd === :b
                 img[k] = RGB(0.0, 0.0, 0.0)
             end
         else
-            scaled = (val - min_val) / (max_val - min_val) * (ncolors - 1) + 1
+            scaled = (val - min_val) * scale + 1
             idx = clamp(round(Int, scaled), 1, ncolors)
             img[k] = RGB(cmap[idx, 1], cmap[idx, 2], cmap[idx, 3])
         end

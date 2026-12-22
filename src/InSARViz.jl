@@ -18,6 +18,7 @@ include("utils/interp.jl")
 include("utils/cmap.jl")
 include("utils/save_img.jl")
 include("utils/wrap.jl")
+include("utils/export_colorbar.jl")
 
 # ------ Exports
 export make_list
@@ -26,6 +27,7 @@ export plot_unw_igrams
 export plot_defs
 export plot_cohs
 export panels
+export export_colorbar
 
 # ----- Functions
 """
@@ -231,6 +233,7 @@ end
         len::Int,
         min_def::Real,
         max_def::Real;
+        flip_bar::Bool=false,
         plot_amp::Bool=false,
         mask::Bool=false,
         min_quantile::Real=0.01,
@@ -248,6 +251,7 @@ maps.
 - `max_def`: `Real` upper bound of deformation color bar
 
 # Optional Arguments
+- `flip_bar`: `Bool` set to `true` to show positive phase in red
 - `plot_amp`: `Bool` set to `true` to plot the amplitude (default is `false`)
 - `mask`: `Bool` mask pixels with value of zero if `true` (default is `false`)
 - `min_quantile`: `Real` min amplitude quantile to clip to (default is `0.01`)
@@ -265,8 +269,13 @@ function plot_defs(
     file_paths::Vector{String},
     wid::Int,
     len::Int,
-    min_def::Real,
-    max_def::Real;
+    ranges::Union{
+        Tuple{Vararg{Real,2}},
+        Tuple{Vararg{Real,4}}
+    };
+    colormap::Symbol=:byr,
+    flip_bar::Bool=false,
+    export_bar::Bool=false,
     plot_amp::Bool=false,
     mask::Bool=false,
     background::Symbol=:w,
@@ -281,8 +290,17 @@ function plot_defs(
     img = Matrix{RGB{N0f8}}(undef, len, wid)
 
     # Colormaps
-    cmap_def = brew_byr()
+    if colormap === :byr
+        cmap_def = brew_byr(ranges)
+    else
+        cmap_def = brew_bwr(ranges)
+    end
+    if flip_bar
+        reverse!(cmap_def, dims=1)
+    end
     cmap_amp = brew_gray()
+    min_def = ranges[1]
+    max_def = ranges[end]
 
     # Process
     for path in file_paths
@@ -302,6 +320,13 @@ function plot_defs(
             path_amp = base_path * "_amp.png"
             save_img!(img, amp, cmap_amp, min_amp, max_amp, path_amp, mask=mask, bgd=background)
         end
+    end
+
+    # Export colorbar
+    if export_bar
+        path_dir = dirname(file_paths[1])
+        path_bar = joinpath(path_dir, "deformation-colorbar.png")
+        export_colorbar(cmap_def, path_bar)
     end
 end
 
@@ -386,9 +411,9 @@ function panels(
     wid::Int,
     len::Int,
     dirout::String;
-    ext::String=".int",
     mask::Bool=true,
     background::Symbol=:w,
+    wrap_val::Real=10,
     mode::Symbol=:wrp,
     pad::Int=5,
     nrow::Int=1
@@ -423,8 +448,8 @@ function panels(
                     end
                 end
             end
-            name_out = replace(basename(files[1]), ext => ".png")
-            path_out = joinpath(dirout, name_out)
+            base_name, _ = splitext(basename(files[1]))
+            path_out = joinpath(dirout, base_name * ".png")
             save_img!(img, phis, cmap, -pi, pi, path_out, mask=mask, bgd=background)
             println("Plotted to $path_out")
         end
@@ -445,9 +470,12 @@ function panels(
                 dest = view(psis, row1:row2, col1:col2)
                 read_unw_igram!(raw, amp, dest, file)
             end
-            name_out = replace(basename(files[1]), ext => ".png")
-            path_out = joinpath(dirout, name_out)
-            save_img!(img, psis, cmap, -5, 5, path_out, mask=mask, bgd=background)
+            # Wrap the phase to defined value
+            wrap!(psis, Float32(-wrap_val / 2.0), Float32(wrap_val / 2.0))
+
+            base_name, _ = splitext(basename(files[1]))
+            path_out = joinpath(dirout, base_name * ".png")
+            save_img!(img, psis, cmap, -wrap_val / 2.0, wrap_val / 2.0, path_out, mask=mask, bgd=background)
             println("Plotted to $path_out")
         end
     end
