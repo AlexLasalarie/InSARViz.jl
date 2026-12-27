@@ -110,8 +110,17 @@ width and length of the wrapped interferograms (in pixels).
 To save PNG images of the amplitude (`_amp.png`) and deformation (`_def.png`) to
 disk, run:
 ```bash
-julia> plot_defs(files, wid, len, min_def, max_def, plot_amp=true)
+julia> plot_defs(files, wid, len, (min_def, max_def), plot_amp=true)
 ```
 Where `files` is the list of files to visualize, `wid` and `len` are the
 width and length of the deformation maps (in pixels), and `min_def` and
 `max_def` are the minimum and maximum deformations.
+
+### Multi-panel
+You can plot wrapped and unwrapped interferograms side-by-side using the
+`panels` function:
+```bash
+julia> panels((list1, list2, ..., listn), wid, len, dir_out)
+```
+Where `listk` is a `Vector{String}`, panels will plot (list1[i], list2[i], ...,
+listn[i]) side-by-side in the same figure.
